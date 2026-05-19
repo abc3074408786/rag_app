@@ -1,0 +1,16 @@
+# Experimental compressed-tensors / llmcompressor dependencies.
+# This is not the NVIDIA official ModelOpt NVFP4 path.
+# Install PyTorch separately so it can match your DGX Spark / CUDA / ARM64 runtime.
+#
+# Keep this environment on the current llm-compressor / compressed-tensors /
+# transformers<5 compatibility line. Newer transformers 5.x builds are not
+# generally compatible with compressed-tensors 0.14.x from PyPI.
+accelerate>=0.34.0
+compressed-tensors==0.14.0.1
+datasets>=2.20.0
+llmcompressor==0.10.0.2
+setuptools<81.0.0
+numpy<2.3
+safetensors>=0.4.3
+sentencepiece>=0.2.0
+transformers>=4.56.1,<=4.57.6

@@ -1,0 +1,298 @@
+services:
+  rag-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: local-rag-api:cuda13-py310-arm64
+    platform: ${DOCKER_PLATFORM:-linux/arm64}
+    container_name: rag-api
+    restart: always
+    env_file:
+      - .env
+    environment:
+      MODEL_PROVIDER: vllm
+      VLLM_LLM_BASE_URL: http://vllm-llm:8000
+      VLLM_EMBED_BASE_URL: http://vllm-embed:8000
+      VLLM_RERANK_BASE_URL: http://vllm-rerank:8000
+      CHROMA_PERSIST_DIR: /storage/chroma
+      BM25_INDEX_PATH: /storage/bm25/index.pkl
+      AUDIT_LOG_DIR: /storage/audit
+      TESSERACT_CMD: /usr/bin/tesseract
+      TESSDATA_PREFIX: ""
+      RAG_JOB_BACKEND: postgres
+      RAG_JOB_POSTGRES_DSN: postgresql://rag:${RAG_JOB_POSTGRES_PASSWORD:-change-me-job-db}@job-postgres:5432/rag_jobs
+      RAG_JOB_EMBEDDED_WORKER: "false"
+      RAG_JOB_QUEUE_BACKEND: redis
+      RAG_JOB_QUEUE_REDIS_URL: redis://job-redis:6379/0
+    depends_on:
+      job-postgres:
+        condition: service_healthy
+      job-redis:
+        condition: service_healthy
+      vllm-llm:
+        condition: service_healthy
+      vllm-embed:
+        condition: service_healthy
+      vllm-rerank:
+        condition: service_healthy
+    ports:
+      - "${RAG_API_PORT:-8010}:8010"
+    volumes:
+      - ${HOST_DATA_DIR:-./data}:/data
+      - ${HOST_KB_DATA_DIR:-./kb_data}:/kb_data
+      - ${HOST_STORAGE_DIR:-./storage}:/storage
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/health/ready', timeout=5).read()\"",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  index-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: local-rag-api:cuda13-py310-arm64
+    platform: ${DOCKER_PLATFORM:-linux/arm64}
+    container_name: index-worker
+    restart: always
+    command: ["python", "index_worker.py"]
+    env_file:
+      - .env
+    environment:
+      MODEL_PROVIDER: vllm
+      VLLM_LLM_BASE_URL: http://vllm-llm:8000
+      VLLM_EMBED_BASE_URL: http://vllm-embed:8000
+      CHROMA_PERSIST_DIR: /storage/chroma
+      BM25_INDEX_PATH: /storage/bm25/index.pkl
+      AUDIT_LOG_DIR: /storage/audit
+      TESSERACT_CMD: /usr/bin/tesseract
+      TESSDATA_PREFIX: ""
+      RAG_JOB_BACKEND: postgres
+      RAG_JOB_POSTGRES_DSN: postgresql://rag:${RAG_JOB_POSTGRES_PASSWORD:-change-me-job-db}@job-postgres:5432/rag_jobs
+      RAG_JOB_EMBEDDED_WORKER: "false"
+      RAG_JOB_QUEUE_BACKEND: redis
+      RAG_JOB_QUEUE_REDIS_URL: redis://job-redis:6379/0
+    depends_on:
+      job-postgres:
+        condition: service_healthy
+      job-redis:
+        condition: service_healthy
+      vllm-llm:
+        condition: service_healthy
+      vllm-embed:
+        condition: service_healthy
+    volumes:
+      - ${HOST_DATA_DIR:-./data}:/data
+      - ${HOST_KB_DATA_DIR:-./kb_data}:/kb_data
+      - ${HOST_STORAGE_DIR:-./storage}:/storage
+
+  job-redis:
+    image: redis:7.4-alpine
+    platform: ${DOCKER_PLATFORM:-linux/arm64}
+    container_name: job-redis
+    restart: always
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - ${HOST_STORAGE_DIR:-./storage}/redis:/data
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  job-postgres:
+    image: postgres:16-alpine
+    platform: ${DOCKER_PLATFORM:-linux/arm64}
+    container_name: job-postgres
+    restart: always
+    environment:
+      POSTGRES_DB: rag_jobs
+      POSTGRES_USER: rag
+      POSTGRES_PASSWORD: ${RAG_JOB_POSTGRES_PASSWORD:-change-me-job-db}
+    volumes:
+      - ${HOST_STORAGE_DIR:-./storage}/postgres:/var/lib/postgresql/data
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rag -d rag_jobs"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  vllm-llm:
+    image: ${VLLM_IMAGE:-ghcr.io/bjk110/vllm-spark:v020-ngc2603}
+    platform: ${DOCKER_PLATFORM:-linux/arm64}
+    container_name: vllm-llm
+    restart: always
+    ipc: host
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    env_file:
+      - .env
+    environment:
+      NVIDIA_VISIBLE_DEVICES: ${NVIDIA_VISIBLE_DEVICES:-all}
+      NVIDIA_DRIVER_CAPABILITIES: ${NVIDIA_DRIVER_CAPABILITIES:-compute,utility}
+      TORCH_COMPILE_DISABLE: "1"
+      VLLM_PORT: "${VLLM_PORT:-8000}"
+      VLLM_LLM_MODEL_PATH: ${VLLM_LLM_MODEL_PATH:-/models/RedHatAI/Qwen3___5-122B-A10B-NVFP4}
+      VLLM_LLM_SERVED_MODEL_NAME: ${VLLM_LLM_SERVED_MODEL_NAME:-RedHatAI/Qwen3.5-122B-A10B-NVFP4}
+      HF_TOKEN: ${HF_TOKEN:-}
+      HUGGING_FACE_HUB_TOKEN: ${HUGGING_FACE_HUB_TOKEN:-}
+    entrypoint: ["/bin/bash", "/opt/rag/docker/start-vllm-service.sh", "llm"]
+    volumes:
+      - ${HOST_DOCKER_DIR:-./docker}:/opt/rag/docker:ro
+      - ${HOST_MODEL_DIR:-./models}:/models:ro
+      - ${HOST_HF_CACHE_DIR:-./hf_cache}:/root/.cache/huggingface
+    ports:
+      - "127.0.0.1:${VLLM_LLM_PORT:-18000}:8000"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5).read()\"",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 20
+      start_period: 180s
+
+  clawx-proxy:
+    image: local-rag-api:cuda13-py310-arm64
+    platform: ${DOCKER_PLATFORM:-linux/arm64}
+    container_name: clawx-proxy
+    restart: always
+    command: ["python", "/app/clawx_proxy.py"]
+    environment:
+      CLAWX_PROXY_TARGET_BASE_URL: http://vllm-llm:8000
+      CLAWX_PROXY_HOST: 0.0.0.0
+      CLAWX_PROXY_PORT: "18010"
+      CLAWX_PROXY_TIMEOUT_SECONDS: "600"
+    depends_on:
+      vllm-llm:
+        condition: service_healthy
+    volumes:
+      - ./clawx_proxy.py:/app/clawx_proxy.py:ro
+    ports:
+      - "18010:18010"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:18010/health', timeout=5).read()\"",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 10s
+
+  vllm-embed:
+    image: ${VLLM_IMAGE:-ghcr.io/bjk110/vllm-spark:v020-ngc2603}
+    platform: ${DOCKER_PLATFORM:-linux/arm64}
+    container_name: vllm-embed
+    restart: always
+    ipc: host
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    env_file:
+      - .env
+    depends_on:
+      vllm-llm:
+        condition: service_healthy
+    environment:
+      NVIDIA_VISIBLE_DEVICES: ${NVIDIA_VISIBLE_DEVICES:-all}
+      NVIDIA_DRIVER_CAPABILITIES: ${NVIDIA_DRIVER_CAPABILITIES:-compute,utility}
+      VLLM_PORT: "${VLLM_PORT:-8000}"
+      VLLM_EMBED_MODEL_PATH: ${VLLM_EMBED_MODEL_PATH:-/models/Qwen/Qwen3-Embedding-4B}
+      VLLM_EMBED_SERVED_MODEL_NAME: ${VLLM_EMBED_SERVED_MODEL_NAME:-Qwen/Qwen3-Embedding-4B}
+      HF_TOKEN: ${HF_TOKEN:-}
+      HUGGING_FACE_HUB_TOKEN: ${HUGGING_FACE_HUB_TOKEN:-}
+    entrypoint: ["/bin/bash", "/opt/rag/docker/start-vllm-service.sh", "embed"]
+    volumes:
+      - ${HOST_DOCKER_DIR:-./docker}:/opt/rag/docker:ro
+      - ${HOST_MODEL_DIR:-./models}:/models:ro
+      - ${HOST_HF_CACHE_DIR:-./hf_cache}:/root/.cache/huggingface
+    ports:
+      - "127.0.0.1:${VLLM_EMBED_PORT:-18001}:8000"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5).read()\"",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 20
+      start_period: 90s
+
+  vllm-rerank:
+    image: ${VLLM_RERANK_IMAGE:-vllm/vllm-openai:latest}
+    platform: ${DOCKER_PLATFORM:-linux/arm64}
+    container_name: vllm-rerank
+    restart: always
+    ipc: host
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    env_file:
+      - .env
+    depends_on:
+      vllm-embed:
+        condition: service_healthy
+    environment:
+      NVIDIA_VISIBLE_DEVICES: ${NVIDIA_VISIBLE_DEVICES:-all}
+      NVIDIA_DRIVER_CAPABILITIES: ${NVIDIA_DRIVER_CAPABILITIES:-compute,utility}
+      VLLM_PORT: "${VLLM_PORT:-8000}"
+      VLLM_RERANK_MODEL_PATH: ${VLLM_RERANK_MODEL_PATH:-/models/Qwen/Qwen3-Reranker-4B}
+      VLLM_RERANK_SERVED_MODEL_NAME: ${VLLM_RERANK_SERVED_MODEL_NAME:-Qwen/Qwen3-Reranker-4B}
+      HF_TOKEN: ${HF_TOKEN:-}
+      HUGGING_FACE_HUB_TOKEN: ${HUGGING_FACE_HUB_TOKEN:-}
+    entrypoint: ["/bin/bash", "/opt/rag/docker/start-vllm-service.sh", "rerank"]
+    volumes:
+      - ${HOST_DOCKER_DIR:-./docker}:/opt/rag/docker:ro
+      - ${HOST_MODEL_DIR:-./models}:/models:ro
+      - ${HOST_HF_CACHE_DIR:-./hf_cache}:/root/.cache/huggingface
+    ports:
+      - "127.0.0.1:${VLLM_RERANK_PORT:-18002}:8000"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5).read()\"",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 20
+      start_period: 90s

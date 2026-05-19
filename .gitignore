@@ -1,0 +1,48 @@
+# Environment variables (contain secrets)
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+*.egg
+dist/
+build/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Storage (runtime data)
+storage/
+hf_cache/
+models/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temporary
+_tmp_*/
+*.log
+data/
+数据/
+outputs/
+.pydeps-*/
+.venv-*/
+spark-vllm-docker/
+eval_model/*.jsonl
+**/data/
+**/数据/

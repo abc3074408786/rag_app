@@ -1,0 +1,17 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "hybrid-rag-vllm"
+version = "0.1.0"
+description = "Shared vLLM runtime layer for the Hybrid RAG monorepo."
+requires-python = ">=3.9"
+dependencies = [
+  "langchain-core==0.3.80",
+  "langchain-openai==0.3.28",
+  "requests==2.32.3",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["."]

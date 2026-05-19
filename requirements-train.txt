@@ -1,0 +1,8 @@
+# LoRA / SFT training dependencies.
+# Install PyTorch separately so it can match your DGX Spark / CUDA / ARM64 runtime.
+accelerate>=0.34.0
+datasets>=2.20.0
+peft>=0.12.0
+safetensors>=0.4.3
+sentencepiece>=0.2.0
+transformers>=4.45.0

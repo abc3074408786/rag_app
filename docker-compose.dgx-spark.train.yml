@@ -1,0 +1,35 @@
+services:
+  lora-train:
+    image: ${LORA_TRAIN_IMAGE:?Set LORA_TRAIN_IMAGE to a DGX Spark-compatible training image}
+    platform: linux/arm64
+    profiles: ["manual"]
+    ipc: host
+    stdin_open: true
+    tty: true
+    working_dir: /workspace
+    env_file:
+      - .env.dgx-spark
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      HF_TOKEN: ${HF_TOKEN:-}
+      HUGGING_FACE_HUB_TOKEN: ${HUGGING_FACE_HUB_TOKEN:-}
+      HF_HOME: /root/.cache/huggingface
+      TRANSFORMERS_CACHE: /root/.cache/huggingface
+      LORA_PIP_REQUIREMENTS: ${LORA_PIP_REQUIREMENTS:-/workspace/requirements-train.txt}
+      LORA_VENV_DIR: ${LORA_VENV_DIR:-/workspace/.venv-train}
+      LORA_DEPS_DIR: ${LORA_DEPS_DIR:-/workspace/.pydeps-train}
+      LORA_SKIP_PIP_INSTALL: ${LORA_SKIP_PIP_INSTALL:-false}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    volumes:
+      - .:/workspace
+      - ${HOST_MODEL_DIR:-./models}:/models
+      - ${HOST_HF_CACHE_DIR:-./hf_cache}:/root/.cache/huggingface
+    entrypoint: ["/bin/bash", "/workspace/scripts/container_lora_entrypoint.sh"]
+    command: ["bash"]

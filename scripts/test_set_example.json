@@ -1,0 +1,29 @@
+[
+    {
+        "query": "请用你自己的话简要介绍一下你们知识库里的内容",
+        "expected_answer": "",
+        "expected_keywords": [],
+        "expected_sources": [],
+        "_comment": "开放性问题，无标准答案"
+    },
+    {
+        "query": "把你检索到的前3条结果原文列出来",
+        "expected_answer": "",
+        "expected_keywords": [],
+        "expected_sources": [],
+        "_comment": "纯检索质量检查：看 LLM 是否忠实引用上下文"
+    },
+    {
+        "_comment": "=== 以下是标注模板，上传文档后按实际内容填写 ===",
+        "query": "XX产品的保修期是多久？",
+        "expected_answer": "XX产品的保修期为2年，自购买日起计算。",
+        "expected_keywords": ["保修期", "2年", "购买日"],
+        "expected_sources": ["产品手册.pdf"]
+    },
+    {
+        "query": "员工年假天数是怎么规定的？",
+        "expected_answer": "工作满1年不满10年的，年休假5天；满10年不满20年的，年休假10天；满20年的，年休假15天。",
+        "expected_keywords": ["5天", "10天", "15天"],
+        "expected_sources": ["员工手册.docx"]
+    }
+]

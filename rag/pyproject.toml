@@ -1,0 +1,45 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "hybrid-rag-core"
+version = "0.1.0"
+description = "Retrieval core for the Hybrid RAG monorepo."
+requires-python = ">=3.9"
+dependencies = [
+  "hybrid-rag-vllm==0.1.0",
+  "chromadb==0.5.23",
+  "fastapi==0.115.0",
+  "langchain==0.3.27",
+  "langchain-chroma==0.1.4",
+  "langchain-community==0.3.27",
+  "langchain-core==0.3.80",
+  "langchain-openai==0.3.28",
+  "langchain-text-splitters==0.3.11",
+  "numpy==1.26.4",
+  "openpyxl==3.1.5",
+  "pandas>=2.0,<3",
+  "pdfplumber==0.11.4",
+  "pillow==10.4.0",
+  "pydantic==2.7.4",
+  "posthog<6",
+  "psycopg[binary]==3.2.9",
+  "pypdf==6.7.3",
+  "pytesseract==0.3.13",
+  "python-docx==1.1.2",
+  "python-dotenv==1.0.1",
+  "python-multipart==0.0.20",
+  "python-pptx==0.6.23",
+  "rank-bm25==0.2.2",
+  "redis==5.0.8",
+  "requests==2.32.3",
+  "tabulate==0.9.0",
+  "uvicorn==0.30.6",
+]
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["."]

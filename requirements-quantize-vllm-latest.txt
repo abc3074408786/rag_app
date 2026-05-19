@@ -1,0 +1,11 @@
+# Experimental llmcompressor compatibility dependencies; not the NVIDIA official ModelOpt NVFP4 path.
+# Extra packages for quantization when using vllm/vllm-openai:latest.
+#
+# Keep the image-provided torch, transformers, vllm and compressed-tensors.
+# Install llmcompressor separately with --no-deps so pip does not downgrade
+# the Qwen3.5 MoE-capable runtime stack.
+accelerate>=1.13.0
+datasets>=2.20.0
+pandas
+pyarrow
+nvidia-ml-py
